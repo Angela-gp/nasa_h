@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard | AstroBio Navigator</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    
+    <link rel="stylesheet" href="style.css">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.7.1/dist/chart.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+    
+    <style>
+        /* ADDED CSS for the floating mini-model */
+        .mini-model-container {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 300px; /* Adjust size as needed */
+            height: 350px; /* Adjust size as needed */
+            background: #1a1a22; /* card-bg */
+            border: 2px solid #8b5cf6; /* accent-purple */
+            border-radius: 0.75rem; /* rounded-xl */
+            box-shadow: 0 10px 15px rgba(0, 0, 0, 0.5);
+            z-index: 40; /* Above modals, below no-joke */
+            display: none; /* Initially hidden, managed by JS */
+            flex-direction: column;
+            overflow: hidden;
+            transition: opacity 0.3s ease;
+        }
+
+        .mini-model-container.active {
+            display: flex;
+        }
+
+        .mini-model-iframe {
+            flex-grow: 1;
+            width: 100%;
+            min-height: 200px;
+        }
+
+        .mini-controls {
+            padding: 10px;
+            background-color: #131318; /* section-dark */
+            color: #eee;
+        }
+
+        .mini-close-btn {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            background: rgba(0, 0, 0, 0.5);
+            color: #fff;
+            border: none;
+            border-radius: 50%;
+            width: 25px;
+            height: 25px;
+            cursor: pointer;
+            z-index: 45;
+        }
+
+        /* Styles for the download icon */
+        .download-icon {
+            margin-left: 0.5rem; /* ml-2 equivalent */
+            color: #3b82f6; /* accent-blue */
+            font-size: 1.1em;
+        }
+        .download-icon:hover {
+            color: #60a5fa; /* A lighter shade of accent-blue */
+        }
+        /* END ADDED CSS */
+    </style>
+
+    <script>
+        // Tailwind Configuration for consistent colors
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'space-dark': '#0d0d12',
+                        'accent-blue': '#3b82f6',
+                        'accent-purple': '#8b5cf6',
+                        'card-bg': '#1a1a22',
+                        'section-dark': '#131318', 
+                    },
+                    fontSize: {
+                        'xxs': '.65rem',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-space-dark">
+
+    <header class="nasa-header fixed top-0 left-0 w-full z-30 p-4 md:p-5">
+        <div class="header-content max-w-7xl mx-auto flex justify-between items-center">
+            <a href="index.html" class="text-xl md:text-2xl font-bold uppercase tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-accent-blue to-accent-purple">
+                AstroBio Navigator
+            </a>
+            <nav class="main-nav hidden md:flex space-x-6 text-sm">
+                <a href="https://science.nasa.gov/" target="_blank" class="text-gray-400 hover:text-white transition duration-200">NASA Science</a>
+                <a href="https://www.nasa.gov/general/open-data/" target="_blank" class="text-gray-400 hover:text-white transition duration-200">Open Data</a>
+                <a href="https://www.nasa.gov/hrp/" target="_blank" class="text-gray-400 hover:text-white transition duration-200">HRP</a>
+            </nav>
+            <div class="user-info flex items-center space-x-3">
+                <span id="user-role-display" class="text-sm hidden sm:block"><i class="fas fa-user-astronaut text-accent-blue"></i> Role: <strong id="current-role-display">Scientist</strong></span>
+                <button id="role-change-btn" class="cta-button">Change Role</button>
+            </div>
+        </div>
+    </header>
+
+    <div class="dashboard-wrapper pt-20 md:pt-24 lg:grid lg:grid-cols-[280px_1fr] lg:gap-0 h-full">
+        
+        <aside class="sidebar p-5 lg:p-6 lg:h-full lg:sticky lg:top-20 mb-6 lg:mb-0">
+            <h3 class="text-xl font-semibold mb-6 border-b border-gray-700 pb-3 text-accent-purple">
+                <i class="fas fa-tools mr-2"></i> Tools & Filters
+            </h3>
+            
+            <div class="filter-group mb-6">
+                <h4 class="text-white font-medium mb-3"><i class="fas fa-filter text-accent-blue mr-2"></i> Filter by Topic</h4>
+                <select id="filter-topic" class="w-full p-2 card text-sm focus:ring-accent-blue focus:border-accent-blue border-transparent bg-card-bg">
+                    <option value="all">All Topics</option>
+                    <option value="bone">Bone System</option>
+                    <option value="cardio">Cardiovascular</option>
+                    <option value="immune">Immunity</option>
+                    <option value="radiation">Radiation</option>
+                    <option value="microbes">Microbiomes/Microbes</option>
+                    <option value="plant">Plant/Cell</option>
+                    <option value="data/methods">Data/Methodology</option>
+                </select>
+            </div>
+
+            <div class="filter-group mb-6">
+                <h4 class="text-white font-medium mb-3"><i class="fas fa-search text-accent-purple mr-2"></i> Quick Article Search</h4>
+                <input type="text" id="article-search-input" placeholder="Enter Article ID (e.g., 23)" class="w-full p-2 card text-sm focus:ring-accent-purple focus:border-accent-purple border-transparent bg-card-bg text-white" />
+                <button id="search-article-btn" class="cta-button w-full mt-3 py-2">
+                    <i class="fas fa-paper-plane mr-2"></i> Run Query
+                </button>
+            </div>
+            <div class="filter-group mb-6">
+                <h4 class="text-white font-medium mb-3"><i class="fas fa-globe-americas text-accent-purple mr-2"></i> Official Resources</h4>
+                <a href="https://data.nasa.gov/" target="_blank" class="sidebar-link"><i class="fas fa-database mr-3"></i> NASA Data Portal</a>
+                <a href="https://www.nasa.gov/mission/biospecimen-archive-research-archive/" target="_blank" class="sidebar-link"><i class="fas fa-box-open mr-3"></i> NASA Biobank</a>
+                <a href="https://www.nasa.gov/hrp/data/" target="_blank" class="sidebar-link"><i class="fas fa-notes-medical mr-3"></i> HRP Data</a>
+            </div>
+
+            <div class="help-section mt-8 pt-4 border-t border-gray-700 text-sm text-gray-400">
+                <p>Current Role: <strong id="current-role-info" class="text-accent-blue">Scientist</strong></p>
+                <p class="mt-2 text-xs">The role adapts key metrics and data priority for: **Scientists (Sci)**, **Managers (Mgr)** or **Mission Architects (Arch)**.</p>
+            </div>
+        </aside>
+
+        <main class="main-content p-4 md:p-6">
+            
+            <section class="metrics-section mb-10 md:mb-12">
+                <h2 class="section-title">Data Overview By Role <span class="text-lg font-light text-accent-purple" id="role-focus-title"> (Focus: Scientific Objectives)</span></h2>
+                
+                <div class="stats-grid grid gap-4 grid-cols-4 stats-grid-custom">
+                    <div class="stat-item stat-total col-span-2">
+                        <span class="stat-number" id="total-pubs">0</span>
+                        <span class="stat-label block mt-1 text-gray-400">Total Publications in Database</span>
+                    </div>
+                    <div class="stat-item stat-focus col-span-1">
+                        <span class="stat-number" id="focus-pubs">0</span>
+                        <span class="stat-label block mt-1 text-gray-400">Publications on Your Topic</span>
+                    </div>
+                    <div class="stat-item stat-ai col-span-1">
+                        <span class="stat-number" id="ai-insights">0</span>
+                        <span class="stat-label block mt-1 text-gray-400">Key AI-Insights (Simulation)</span>
+                    </div>
+                </div>
+            </section>
+            
+            <section class="highlight-section mb-10 md:mb-12">
+                <h2 class="section-title text-accent-purple border-accent-purple/50">
+                    <i class="fas fa-star-of-life mr-2 text-yellow-400"></i> RECENT HIGHLIGHTS
+                </h2>
+                <div id="recent-highlights-list" class="grid gap-4 md:grid-cols-2">
+                    </div>
+            </section>
+
+
+            <section class="publications-section mb-10 md:mb-12">
+                <h2 class="section-title">Publications List <span class="filter-indicator text-base font-light text-accent-blue/80" id="filter-status"> (Current Filter: All Topics)</span></h2>
+                <div id="publications-list" class="publications-list space-y-4">
+                    </div>
+            </section>
+            
+            <section class="log-section mt-10">
+                <h2 class="section-title text-xl border-gray-700/50">
+                    <i class="fas fa-terminal mr-2 text-accent-blue"></i> SYSTEM LOGS (UI CONSOLE)
+                </h2>
+                <div id="ui-console" class="p-3 text-gray-200">
+                    <p class="log-info">AstroBio Navigator Initialized. Data Loading...</p>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <div id="article-modal" class="modal-overlay fixed inset-0 hidden items-center justify-center p-4">
+        <div class="modal-content w-full rounded-2xl p-6 relative">
+            
+            <button id="close-modal-btn" class="absolute top-4 right-4 text-gray-400 hover:text-white text-2xl transition duration-200">
+                <i class="fas fa-times"></i>
+            </button>
+
+            <div id="modal-content-area">
+                <div class="article-details">
+                    <h1 id="article-title"></h1>
+                    <p class="text-sm font-medium text-accent-purple/70 mb-4" id="article-meta"></p>
+                    
+                    <h3 class="text-xl font-semibold text-white mb-2">Study Summary:</h3>
+                    <p id="article-summary" class="card p-4"></p>
+                    
+                    <div class="conclusions">
+                        <h3><i class="fas fa-vial mr-2"></i> Key Findings</h3>
+                        <ul id="article-conclusions-list"></ul>
+                    </div>
+                </div>
+
+                <div class="grid md:grid-cols-2 gap-6 mt-8">
+                    
+                    <div class="visualization-block">
+                        <h3 class="text-xl font-semibold mb-3 text-accent-blue"><i class="fas fa-chart-bar mr-2"></i> Comparative Data Visualization</h3>
+                        <div class="flex justify-center mb-4">
+                            <button id="drawGraphBtn" class="cta-button py-2 px-6">Show / Update Graph</button>
+                        </div>
+                        <div style="height: 400px; width: 100%;">
+                            <canvas id="myChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="visualization-block">
+                        <h3 class="text-xl font-semibold mb-3 text-accent-purple"><i class="fas fa-brain mr-2"></i> AI Progress Analysis</h3>
+                        
+                        <div class="viz-card mb-6">
+                            <h4 class="font-medium text-gray-300 mb-3">Research Progress Heatmap</h4>
+                            <div id="heatmap-container" class="w-full bg-card-bg p-2 rounded-lg border border-gray-700">
+                                <p class="text-gray-500 text-sm text-center py-8">Loading data...</p>
+                            </div>
+                            <p class="text-gray-500 text-xs mt-3 text-center">Matrix: System vs. Condition. Color = Research Volume (0-100)</p>
+                        </div>
+                        
+                        <div class="ai-summary-area mt-4">
+                            <h4 class="font-medium text-gray-300 mb-2">⚡️ AI Summary (Bone Focus)</h4>
+                            <div id="ai-summary-content" class="p-4 bg-card-bg rounded-lg text-sm text-gray-400 border border-gray-700">
+                                AI summary of data consensus and conflicts (based on "Bone" topic filter).
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="floating-tracker card p-4 mt-6 flex justify-between items-center">
+                    <div>
+                        <h4 class="text-lg font-bold text-red-400"><i class="fas fa-running mr-2"></i> Astronaut Skeletal Risk Tracker (Simulation)</h4>
+                        <p class="text-xs text-gray-500">Model shows bone loss risk reduction when using the protocol.</p>
+                    </div>
+                    <button id="toggle-mini-model-btn" class="cta-button">
+                        Toggle Mini Model <i class="fas fa-cubes ml-2"></i>
+                    </button>
+                </div>
+                </div>
+        </div>
+    </div>
+
+    <div id="skeleton-modal" class="modal-overlay fixed inset-0 hidden items-center justify-center p-4">
+        <div class="modal-content-sketchfab w-full rounded-2xl p-6 relative">
+            <button id="close-skeleton-modal-btn" class="absolute top-4 right-4 text-gray-400 hover:text-white text-2xl transition duration-200">
+                <i class="fas fa-times"></i>
+            </button>
+            <h3 class="text-xl font-semibold text-white mb-4"><i class="fas fa-bone mr-2 text-accent-blue"></i> 3D Human Skeleton Model</h3>
+            <div class="sketchfab-container">
+                <iframe 
+                    title="Human Skeleton (High Quality)" 
+                    frameborder="0" 
+                    allowfullscreen 
+                    mozallowfullscreen="true" 
+                    webkitallowfullscreen="true" 
+                    allow="autoplay; fullscreen; xr-spatial-tracking" 
+                    xr-spatial-tracking 
+                    execution-while-out-of-viewport 
+                    execution-while-not-rendered 
+                    web-share 
+                    src="https://sketchfab.com/models/657a31ed9704423c8c4e752fb2506a74/embed?autostart=1&ui_controls=0&ui_infos=0&ui_animations=0&ui_annotations=0&ui_stop=0&ui_help=0&ui_theme=dark&camera_fovy=45"
+                    style="width: 100%; height: 100%;">
+                </iframe>
+            </div>
+        </div>
+    </div>
+    
+    <div class="mini-model-container" id="mini-skeleton-model">
+        <button class="mini-close-btn" id="close-mini-model-btn"><i class="fas fa-times"></i></button>
+        <div class="mini-model-iframe">
+            <iframe 
+                title="Simplified Skeleton Model" 
+                frameborder="0" 
+                allowfullscreen 
+                allow="autoplay; fullscreen" 
+                src="https://sketchfab.com/models/657a31ed9704423c8c4e752fb2506a74/embed?autostart=1&ui_controls=0&ui_infos=0&ui_animations=0&ui_annotations=0&ui_stop=0&ui_help=0&ui_theme=dark&camera_fovy=45"
+                style="width: 100%; height: 100%;">
+            </iframe>
+        </div>
+        <div class="mini-controls text-xs">
+            <label for="ageSliderMini" class="flex justify-between items-center mb-1">
+                Risk Factor (Age Sim): <span id="currentAgeMini" class="font-bold text-accent-blue">45</span>
+            </label>
+            <input type="range" id="ageSliderMini" min="20" max="60" value="45" step="1" class="w-full h-1 bg-gray-700 rounded-lg appearance-none cursor-pointer range-lg">
+        </div>
+    </div>
+<script>
+    // Globally register the datalabels plugin so it is available to Chart.js
+    Chart.register(ChartDataLabels);
+
+    const MOCK_DATA = {
+        // Initial Data and Roles
+        totalPubs: 0,
+        roles: {
+            Scientist: { name: "Scientist", focusTitle: "Scientific Objectives", focusPubs: 145, aiInsights: 12 },
+            Manager: { name: "Manager", focusTitle: "Progress Evaluation", focusPubs: 85, aiInsights: 24 },
+            Architect: { name: "Mission Architect", focusTitle: "Operational Risks", focusPubs: 210, aiInsights: 7 }
+        },
+        currentRole: "Scientist",
+
+        // DATA FOR NEW HEATMAP
+        heatmapData: {
+            systems: ["Bone", "Cardio", "Immune", "Radiation", "Microbes"],
+            conditions: ["1G (Control)", "0G (ISS)", "Mars Sim (Radiation)"],
+            // Research volume (0-100 scale)
+            data: [
+                [85, 95, 40], // Bone: High on 1G/0G, lower on Mars Sim - needs more radiation data
+                [60, 75, 55], // Cardio: Medium research
+                [70, 80, 50], // Immune: Medium/High research
+                [10, 30, 90], // Radiation: Low on 1G/0G, very high on Mars Sim - needs more flight data
+                [45, 50, 20]  // Microbes: Low research overall
+            ]
+        },
+        
+        // DATA FOR AI SUMMARY
+        aiSummaryData: {
+            bone: "CONSENSUS: Research clearly confirms that bone mass loss in 0G is a multifactorial process involving osteoclastic activity, osteolysis, and osteoblast suppression. KEY INSIGHT: The most significant data conflict relates to the efficacy of pharmacological countermeasures; some studies show only partial osteoclast inhibition without sufficient osteoblast stimulation. PRIORITY: Additional data is required to validate new targets such as osteocytic osteolysis and CDKN1a/p21 regulation, as well as the impact of radiation on these processes."
+        },
+        
+
+        // YOUR NEW EXTENDED LIST OF PUBLICATIONS
+        publications: [
+            // Highlights
+            { id: 22, title: "CRITICAL: Integrated transcriptomics reveal early onset of immune decline during simulated Martian transit.", link: "#", topic: "immune", year: 2025, project: "Mars Sim", type: "Pub" },
+            { id: 23, title: "Innovative countermeasure for bone density loss: Advanced exercise protocols tested on ISS.", link: "#", topic: "bone", year: 2025, project: "ISS", type: "Pub", downloadLink: "#" }, // ADDED downloadLink here
+            { id: 24, title: "The effect of deep space radiation on cardiovascular stability: A 5-year longitudinal study update.", link: "#", topic: "cardio", year: 2024, project: "Long Term", type: "Pub" },
+              { id: 8, title: "From the bench to exploration medicine: NASA life sciences translational research for human exploration and habitation missions.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5460236/", topic: "data/methods", year: 2017, project: "Review", type: "Pub" },
+            { id: 9, title: "High-precision method for cyclic loading of small-animal vertebrae to assess bone quality.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6222041/", topic: "bone", year: 2018, project: "Method", type: "Pub" },
+            { id: 10, title: "Effects of ex vivo ionizing radiation on collagen structure and whole-bone mechanical properties of mouse vertebrae.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6813909/", topic: "radiation", year: 2019, project: "Simulated", type: "Pub" },
+            { id: 11, title: "Absence of gamma-sarcoglycan alters the response of p70S6 kinase to mechanical perturbation in murine skeletal muscle", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4095884/", topic: "bone", year: 2014, project: "Muscle", type: "Pub" },
+            { id: 12, title: "AtRabD2b and AtRabD2c have overlapping functions in pollen development and pollen tube growth.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3040128/", topic: "plant", year: 2011, project: "Arabidopsis", type: "Pub" },
+            { id: 13, title: "TNO1 is involved in salt tolerance and vacuolar trafficking in Arabidopsis.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3177255/", topic: "plant", year: 2011, project: "Arabidopsis", type: "Pub" },
+            { id: 14, title: "Functional redundancy between trans-Golgi network SNARE family members in Arabidopsis thaliana.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11500582/", topic: "plant", year: 2024, project: "Arabidopsis", type: "Pub" },
+            { id: 15, title: "Root growth movements: Waving and skewing.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5387210/", topic: "plant", year: 2017, project: "Arabidopsis", type: "Pub" },
+            { id: 16, title: "Gravitropism and lateral root emergence are dependent on the trans-Golgi network protein TNO1", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4642138/", topic: "plant", year: 2015, project: "Arabidopsis", type: "Pub" },
+            { id: 17, title: "TNO1, a TGN-localized SNARE-interacting protein, modulates root skewing in Arabidopsis thaliana.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5387210/", topic: "plant", year: 2017, project: "Arabidopsis", type: "Pub" },
+              { id: 22, title: "FAIRness and usability for open-access omics data systems.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6371294/", topic: "data/methods", year: 2019, project: "Data Science", type: "Pub" },
+            { id: 23, title: "NASA GeneLab platform utilized for biological response to space radiation in animal models", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7072278/", topic: "radiation", year: 2020, project: "GeneLab", type: "Pub" },
+            { id: 24, title: "Circulating miRNA spaceflight signature reveals targets for countermeasure development", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8441986/", topic: "data/methods", year: 2021, project: "Biomarker", type: "Pub" },
+            { id: 25, title: "Machine learning algorithm to characterize antimicrobial resistance associated with the International Space Station surface microbiome", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9400218/", topic: "microbes", year: 2022, project: "ISS", type: "Pub" },
+            { id: 26, title: "Extraterrestrial Gynecology: Could Spaceflight Increase the Risk of Developing Cancer in Female Astronauts? An Updated Review", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9267413/", topic: "radiation", year: 2022, project: "Review", type: "Pub" },
+            { id: 27, title: "Muscle atrophy phenotype gene expression during spaceflight is linked to a metabolic crosstalk in both the liver and the muscle in mice.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9576569/", topic: "bone", year: 2022, project: "Muscle", type: "Pub" },
+            { id: 28, title: "Chromosomal positioning and epigenetic architecture influence DNA methylation patterns triggered by galactic cosmic radiation", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10789781/", topic: "radiation", year: 2024, project: "Epigenetics", type: "Pub" },
+            { id: 29, title: "A comprehensive SARS-CoV-2 and COVID-19 review, Part 2: Host extracellular to systemic effects of SARS-CoV-2 infection", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10772081/", topic: "immune", year: 2024, project: "Review", type: "Pub" },
+            { id: 30, title: "Aging and putative frailty biomarkers are altered by spaceflight", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11166946/", topic: "data/methods", year: 2024, project: "Biomarker", type: "Pub" },
+            { id: 31, title: "Space radiation damage rescued by inhibition of key spaceflight associated miRNAs", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11166944/", topic: "radiation", year: 2024, project: "Countermeasure", type: "Pub" },
+            { id: 32, title: "Ethical considerations for the age of non-governmental space exploration", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11166968/", topic: "data/methods", year: 2024, project: "Ethics", type: "Pub" },
+            { id: 33, title: "Innate immune responses of Drosophila melanogaster are altered by spaceflight.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7000411/", topic: "immune", year: 2020, project: "Drosophila", type: "Pub" },
+            { id: 34, title: "Prolonged Exposure to Microgravity Reduces Cardiac Contractility and Initiates Remodeling in Drosophila", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7787258/", topic: "cardio", year: 2021, project: "Drosophila", type: "Pub" },
+            { id: 35, title: "Regulation of plant gravity sensing and signaling by the actin cytoskeleton.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8716943/", topic: "plant", year: 2021, project: "Arabidopsis", type: "Pub" },
+            { id: 36, title: "HLB1 Is a Tetratricopeptide Repeat Domain-Containing Protein That Operates at the Intersection of the Exocytic and Endocytic Pathways at the TGN/EE in Arabidopsis", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4826010/", topic: "plant", year: 2016, project: "Arabidopsis", type: "Pub" },
+            { id: 37, title: "ERULUS is a plasma membrane-localized receptor-like kinase that specifies root hair growth by maintaining tip-focused cytoplasmic calcium oscillations.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6048781/", topic: "plant", year: 2018, project: "Arabidopsis", type: "Pub" },
+            { id: 38, title: "Brassinosteroids inhibit autotropic root straightening by modifying filamentous-actin organization and dynamics.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7010715/", topic: "plant", year: 2020, project: "Arabidopsis", type: "Pub" },
+            { id: 39, title: "Cell type-specific imaging of calcium signaling in Arabidopsis thaliana seedling roots using GCaMP3.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7503278/", topic: "plant", year: 2020, project: "Method", type: "Pub" },
+            { id: 40, title: "Spatial and temporal localization of SPIRRIG and WAVE/SCAR reveal roles for these proteins in actin-mediated root hair development.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8364238/", topic: "plant", year: 2021, project: "Arabidopsis", type: "Pub" },
+            { id: 41, title: "Microgravity Stress: Bone and Connective Tissue", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11579474/", topic: "bone", year: 2024, project: "Review", type: "Pub" },
+            { id: 42, title: "S. aureus MscL is a pentamer in vivo but of variable stoichiometries in vitro: implications for detergent-solubilized membrane proteins", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2998437/", topic: "microbes", year: 2009, project: "MscL", type: "Pub" },
+            { id: 43, title: "Manipulating the permeation of charged compounds through the MscL nanovalve.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3005423/", topic: "microbes", year: 2010, project: "MscL", type: "Pub" },
+            { id: 44, title: "The oligomeric state of the truncated mechanosensitive channel of large conductance shows no variance in vivo.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3190158/", topic: "microbes", year: 2011, project: "MscL", type: "Pub" },
+            { id: 45, title: "Three routes to modulate the pore size of the MscL channel/nanovalve", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3289768/", topic: "microbes", year: 2012, project: "MscL", type: "Pub" },
+            { id: 46, title: "The dynamics of protein-protein interactions between domains of MscL at the cytoplasmic-lipid interface", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3508904/", topic: "microbes", year: 2013, project: "MscL", type: "Pub" },
+            { id: 47, title: "The MscS and MscL families of mechanosensitive channels act as microbial emergency release valves", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3430326/", topic: "microbes", year: 2012, project: "Review", type: "Pub" },
+            { id: 48, title: "Chimeras reveal a single lipid-interface residue that controls MscL channel kinetics as well as mechanosensitivity", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3593973/", topic: "microbes", year: 2013, project: "MscL", type: "Pub" },
+            { id: 49, title: "Evidence for extensive horizontal gene transfer from the draft genome of a tardigrade", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5018776/", topic: "microbes", year: 2016, project: "Tardigrade", type: "Pub" },
+            { id: 50, title: "Reply to Bemm et al. and Arakawa: Identifying foreign genes in independent Hypsibius dujardini genome assemblies", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4896697/", topic: "microbes", year: 2016, project: "Tardigrade", type: "Pub" },
+            { id: 51, title: "Tardigrades Use Intrinsically Disordered Proteins to Survive Desiccation.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11127935/", topic: "microbes", year: 2024, project: "Tardigrade", type: "Pub" },
+            { id: 52, title: "Desiccation of Hypsibius exemplaris", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11831363/", topic: "microbes", year: 2024, project: "Tardigrade", type: "Pub" },
+            { id: 53, title: "The biology of tardigrade disordered proteins in extreme stress tolerance.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11930778/", topic: "microbes", year: 2024, project: "Tardigrade", type: "Pub" },
+            { id: 54, title: "Production of reactive oxygen species and involvement of bioprotectants during anhydrobiosis in the tardigrade Paramacrobiotus spatialis", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8816950/", topic: "microbes", year: 2022, project: "Tardigrade", type: "Pub" },
+            { id: 55, title: "Partial weight suspension: A novel murine model for investigating adaptation to reduced musculoskeletal loading.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3774184/", topic: "bone", year: 2013, project: "Method", type: "Pub" },
+            { id: 56, title: "Partial reductions in mechanical loading yield proportional changes in bone density, bone architecture, and muscle mass", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4118556/", topic: "bone", year: 2014, project: "Simulated", type: "Pub" },
+            { id: 57, title: "Spaceflight and hind limb unloading induce similar changes in electrical impedance characteristics of mouse gastrocnemius muscle", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4653813/", topic: "bone", year: 2015, project: "Muscle", type: "Pub" },
+            { id: 58, title: "Spaceflight Activates Lipotoxic Pathways in Mouse Liver", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6915713/", topic: "data/methods", year: 2019, project: "Metabolism", type: "Pub" },
+            { id: 59, title: "Treatment with a soluble bone morphogenetic protein type 1A receptor (BMPR1A) fusion protein increases bone mass and bone formation in mice subjected to hindlimb unloading.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6124165/", topic: "bone", year: 2018, project: "Countermeasure", type: "Pub" },
+            { id: 60, title: "RNAseq and RNA molecular barcoding reveal differential gene expression in cortical bone following hindlimb unloading in female mice", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8509868/", topic: "bone", year: 2021, project: "Omics", type: "Pub" },
+            { id: 61, title: "Proteomic and phosphoproteomic characterization of cardiovascular tissues after long term exposure to simulated space radiation", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11063234/", topic: "radiation", year: 2024, project: "Cardio", type: "Pub" },
+            { id: 62, title: "Adaptive Changes in the Vestibular System of Land Snail to a 30-Day Spaceflight and Readaptation on Return to Earth", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5672023/", topic: "data/methods", year: 2017, project: "Vestibular", type: "Pub" },
+            { id: 63, title: "Morphology of the Utricular Otolith Organ in the Toadfish, Opsanus tau", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5899691/", topic: "data/methods", year: 2018, project: "Vestibular", type: "Pub" },
+            { id: 64, title: "Influence of Magnitude and Duration of Altered Gravity and Readaptation to 1g on the Structure and Function of the Utricle in Toadfish, Opsanus tau.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6204554/", topic: "data/methods", year: 2018, project: "Vestibular", type: "Pub" },
+            { id: 65, title: "Organization of the ER-Golgi interface for membrane traffic control.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4064004/", topic: "plant", year: 2014, project: "Cell Bio", type: "Pub" },
+            { id: 66, title: "IRE1: ER stress sensor and cell fate executor.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3818365/", topic: "plant", year: 2013, project: "Cell Bio", type: "Pub" },
+            { id: 67, title: "Inter-regulation of the unfolded protein response and auxin signaling.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3981873/", topic: "plant", year: 2014, project: "Arabidopsis", type: "Pub" },
+            { id: 68, title: "Endoplasmic reticulum-shape and function in stress translation", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4150462/", topic: "plant", year: 2014, project: "Cell Bio", type: "Pub" },
+            { id: 69, title: "Galactose-depleted xycoglucan is dysfunctional and leads to dwarfism in Arabidopsis", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4378170/", topic: "plant", year: 2015, project: "Arabidopsis", type: "Pub" },
+            { id: 70, title: "Unfolded protein response in plants: one master, many questions.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4618186/", topic: "plant", year: 2015, project: "Review", type: "Pub" },
+            { id: 71, title: "Vesicles versus Tubes: Is Endoplasmic Reticulum-Golgi Transport in Plants Fundamentally Different from Other Eukaryotes?", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4453782/", topic: "plant", year: 2015, project: "Review", type: "Pub" },
+            { id: 72, title: "Pectin methylesterification impacts the relationship between photosynthesis and plant growth.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4902601/", topic: "plant", year: 2016, project: "Arabidopsis", type: "Pub" },
+            { id: 73, title: "Reduced Chloroplast Coverage genes from Arabidopsis thaliana help to establish the size of the chloroplast compartment", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4776492/", topic: "plant", year: 2016, project: "Arabidopsis", type: "Pub" },
+            { id: 74, title: "Maintaining the factory: The roles of the unfolded protein response in cellular homeostasis in plants.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5415411/", topic: "plant", year: 2017, project: "Cell Bio", type: "Pub" },
+            { id: 75, title: "NADPH oxidase activity is required for ER stress survival in plants.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6289879/", topic: "plant", year: 2018, project: "Cell Bio", type: "Pub" },
+            { id: 76, title: "Relevance of the Unfolded Protein Response to Spaceflight-Induced Transcriptional Reprogramming in Arabidopsis", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7987364/", topic: "plant", year: 2021, project: "Arabidopsis", type: "Pub" },
+            { id: 77, title: "Reanalysis of the Mars500 experiment reveals common gut microbiome alterations in astronauts induced by long-duration confinement", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8099722/", topic: "microbes", year: 2022, project: "Mars500", type: "Pub" },
+            { id: 78, title: "High atomic weight, high-energy radiation (HZE) induces transcriptional responses shared with conventional stresses in addition to a core DSB response specific to clastogenic treatments", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5116466/", topic: "radiation", year: 2015, project: "HZE", type: "Pub" },
+            { id: 79, title: "Genomic stability in response to high versus low linear energy transfer radiation in Arabidopsis thaliana", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4033213/", topic: "radiation", year: 2013, project: "Arabidopsis", type: "Pub" },
+            { id: 80, title: "Acceleration profiles and processing methods for parabolic flight.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6081456/", topic: "data/methods", year: 2018, project: "Method", type: "Pub" },
+            { id: 81, title: "Cytoskeleton structure and total methylation of mouse cardiac and lung tissue during space flight.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5955502/", topic: "cardio", year: 2018, project: "ISS", type: "Pub" },
+            { id: 82, title: "Toward countering muscle and bone loss with spaceflight: GSK3 as a potential target", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10285634/", topic: "bone", year: 2023, project: "Countermeasure", type: "Pub" },
+            { id: 83, title: "Spaceflight increases sarcoplasmic reticulum Ca2+ leak and this cannot be counteracted with BuOE treatment", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11271499/", topic: "bone", year: 2024, project: "Muscle", type: "Pub" },
+            { id: 84, title: "Cardiovascular progenitor cells cultured aboard the International Space Station exhibit altered developmental and functional properties", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6062551/", topic: "cardio", year: 2018, project: "ISS", type: "Pub" },
+            { id: 85, title: "Inter-agency perspective: Translating advances in biomarker discovery and medical countermeasures development between terrestrial and space radiation environments", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9832585/", topic: "radiation", year: 2023, project: "Review", type: "Pub" },
+            { id: 86, title: "Genomic and functional characterization of Enterococcus faecalis isolates recovered from the International Space Station and their potential for pathogenicity", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7829349/", topic: "microbes", year: 2021, project: "ISS", type: "Pub" },
+            { id: 87, title: "Evaluation of in vitro macrophage differentiation during space flight.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3570223/", topic: "immune", year: 2013, project: "ISS", type: "Pub" },
+            { id: 88, title: "Identification of critical host mitochondrion-associated genes during Ehrlichia chaffeensis infections", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3457586/", topic: "immune", year: 2012, project: "Infection", type: "Pub" },
+            { id: 89, title: "Ehrlichia chaffeensis replication sites in adult Drosophila melanogaster.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3558598/", topic: "immune", year: 2013, project: "Drosophila", type: "Pub" },
+            { id: 90, title: "Development and characterization of two porcine monocyte-derived macrophage cell lines.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11046949/", topic: "immune", year: 2024, project: "Method", type: "Pub" },
+            { id: 91, title: "Understanding macrophage differentiation during space flight: The importance of ground-based experiments before space flight", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3890248/", topic: "immune", year: 2014, project: "Review", type: "Pub" },
+            { id: 92, title: "Bone marrow leptin signaling mediates obesity-associated adipose tissue inflammation in male mice.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3868799/", topic: "immune", year: 2013, project: "Inflammation", type: "Pub" },
+            { id: 93, title: "Establishment and characterization of DB-1: a leptin receptor-deficient murine macrophage cell line", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4960141/", topic: "immune", year: 2015, project: "Method", type: "Pub" },
+            { id: 94, title: "Validation of methods to assess the immunoglobulin gene repertoire in tissues obtained from mice on the International Space Station.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5736159/", topic: "immune", year: 2017, project: "ISS", type: "Pub" },
+            { id: 95, title: "Characterization of the naive murine antibody repertoire using unamplified high-throughput sequencing", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5761896/", topic: "immune", year: 2018, project: "Method", type: "Pub" },
+            { id: 96, title: "Effects of spaceflight on the immunoglobulin repertoire of unimmunized C57BL/6 mice", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5826609/", topic: "immune", year: 2018, project: "ISS", type: "Pub" },
+            { id: 97, title: "A comparison of unamplified and massively multiplexed PCR amplification for murine antibody repertoire sequencing.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6366624/", topic: "immune", year: 2019, project: "Method", type: "Pub" },
+            { id: 98, title: "Effects of skeletal unloading on the antibody repertoire of tetanus toxoid and/or CpG treated C57BL/6J mice.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11929063/", topic: "immune", year: 2024, project: "Simulated", type: "Pub" },
+            { id: 99, title: "An Analysis of the Effects of Spaceflight and Vaccination on Antibody Repertoire Diversity", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10996920/", topic: "immune", year: 2024, project: "ISS", type: "Pub" },
+            { id: 100, title: "Effects of spaceflight aboard the International Space Station on mouse estrous cycle and ovarian gene expression", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7954810/", topic: "data/methods", year: 2020, project: "ISS", type: "Pub" },
+            { id: 101, title: "Effect of spaceflight on Pseudomonas aeruginosa final cell density is modulated by nutrient and oxygen availability.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4228280/", topic: "microbes", year: 2014, project: "ISS", type: "Pub" },
+            { id: 102, title: "Spaceflight promotes biofilm formation by Pseudomonas aeruginosa.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3639165/", topic: "microbes", year: 2013, project: "ISS", type: "Pub" },
+            { id: 103, title: "GeneLab: Omics database for spaceflight experiments", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8044432/", topic: "data/methods", year: 2021, project: "GeneLab", type: "Pub" },
+            { id: 104, title: "NASA GeneLab: Interfaces for the exploration of space omics data", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7778922/", topic: "data/methods", year: 2022, project: "GeneLab", type: "Pub" },
+            { id: 105, title: "Comprehensive multi-omics analysis reveals mitochondrial stress as a central biological hub for spaceflight impact", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7870178/", topic: "data/methods", year: 2021, project: "Omics", type: "Pub" },
+            { id: 106, title: "A New Era for Space Life Science: International Standards for Space Omics Processing", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7733874/", topic: "data/methods", year: 2020, project: "Omics", type: "Pub" },
+            { id: 107, title: "Knowledge Network Embedding of Transcriptomic Data from Spaceflown Mice Uncovers Signs and Symptoms Associated with Terrestrial Diseases", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7828077/", topic: "data/methods", year: 2021, project: "AI", type: "Pub" },
+            { id: 108, title: "NASA GeneLab RNA-Seq Consensus Pipeline: Standardized Processing of Short-Read RNA-Seq Data", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8044432/", topic: "data/methods", year: 2021, project: "GeneLab", type: "Pub" },
+            { id: 109, title: "Spatially resolved multiomics on the neuronal effects induced by spaceflight in mice", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11166911/", topic: "data/methods", year: 2024, project: "Omics", type: "Pub" },
+            { id: 110, title: "Biological horizons: pioneering open science in the cosmos", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11167097/", topic: "data/methods", year: 2024, project: "Review", type: "Pub" },
+            { id: 111, title: "Inspiration4 data access through the NASA Open Science Data Repository", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11094041/", topic: "data/methods", year: 2024, project: "Inspiration4", type: "Pub" },
+            { id: 112, title: "NASA GeneLab derived microarray studies of Mus musculus and Homo sapiens organisms in altered gravitational conditions.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11053165/", topic: "data/methods", year: 2024, project: "GeneLab", type: "Pub" },
+            { id: 113, title: "Celebrating 30 years of access to NASA space life sciences data", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11403809/", topic: "data/methods", year: 2024, project: "History", type: "Pub" },
+            { id: 114, title: "Dichotomous effects on lymphatic transport with loss of caveolae in mice.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8513672/", topic: "cardio", year: 2021, project: "Cardio", type: "Pub" },
+            { id: 115, title: "Fungal diversity differences in the indoor dust microbiome from built environments on Earth and in space.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11126634/", topic: "microbes", year: 2024, project: "ISS", type: "Pub" },
+            { id: 116, title: "Predicting how varying moisture conditions impact the microbiome of dust collected from the International Space Station", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11386075/", topic: "microbes", year: 2024, project: "ISS", type: "Pub" },
+            { id: 117, title: "Aging and estrogen status: A possible endothelium-dependent vascular coupling mechanism in bone remodeling.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3502426/", topic: "cardio", year: 2013, project: "Cardio", type: "Pub" },
+            { id: 118, title: "Chronic skeletal unloading of the rat femur: mechanisms and functional consequences of vascular remodeling.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3856860/", topic: "cardio", year: 2013, project: "Simulated", type: "Pub" },
+            { id: 119, title: "Differential effects of aging and exercise on intra-abdominal adipose arteriolar function and blood flow regulation.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3615599/", topic: "cardio", year: 2013, project: "Cardio", type: "Pub" },
+            { id: 120, title: "Effects of spaceflight and ground recovery on mesenteric artery and vein constrictor properties in mice.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4050424/", topic: "cardio", year: 2014, project: "ISS", type: "Pub" },
+            { id: 121, title: "Spaceflight-induced alterations in cerebral artery vasoconstrictor, mechanical, and structural properties: Implications for elevated cerebral perfusion and intracranial pressure", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3659353/", topic: "cardio", year: 2013, project: "ISS", type: "Pub" },
+            { id: 122, title: "Exercise training augments regional bone and marrow blood flow during exercise.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4169763/", topic: "bone", year: 2014, project: "Method", type: "Pub" },
+            { id: 123, title: "Effects of Skeletal Unloading on the Vasomotor Properties of the Rat Femur Principal Nutrient Artery", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4398884/", topic: "bone", year: 2014, project: "Simulated", type: "Pub" },
+            { id: 124, title: "Type 2 diabetes alters bone and marrow blood flow and vascular control mechanisms in the ZDF rat.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4379453/", topic: "cardio", year: 2015, project: "Cardio", type: "Pub" },
+            { id: 125, title: "Spaceflight on the Bion-M1 biosatellite alters cerebral artery vasomotor and mechanical properties in mice", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4385880/", topic: "cardio", year: 2014, project: "Bion-M 1", type: "Pub" },
+            { id: 126, title: "Apollo Lunar Astronauts Show Higher Cardiovascular Disease Mortality: Possible Deep Space Radiation Effects on the Vascular Endothelium", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4964660/", topic: "radiation", year: 2016, project: "Astronaut", type: "Pub" },
+            { id: 127, title: "Effects of age and exercise training on coronary microvascular smooth muscle phenotype and function", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5866446/", topic: "cardio", year: 2018, project: "Cardio", type: "Pub" },
+            { id: 128, title: "Impact of Spaceflight and Artificial Gravity on the Mouse Retina: Biochemical and Proteomic Analysis.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6165321/", topic: "data/methods", year: 2018, project: "Proteomics", type: "Pub" },
+            { id: 129, title: "Simulated microgravity induces regionally distinct neurovascular and structural remodeling of skeletal muscle and cutaneous arteries in the rat", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7339929/", topic: "cardio", year: 2020, project: "Simulated", type: "Pub" },
+            { id: 130, title: "Spaceflight decelerates the epigenetic clock orchestrated with a global alteration in DNA methylome and transcriptome in the mouse retina", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8220224/", topic: "radiation", year: 2021, project: "Epigenetics", type: "Pub" },
+            { id: 131, title: "Development of otolith receptors in Japanese quail.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2910419/", topic: "data/methods", year: 2010, project: "Vestibular", type: "Pub" },
+            { id: 132, title: "Spatial and temporal characteristics of vestibular convergence", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3166430/", topic: "data/methods", year: 2011, project: "Vestibular", type: "Pub" },
+            { id: 133, title: "Bone remodeling is regulated by inner ear vestibular signals", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6615562/", topic: "bone", year: 2019, project: "Vestibular", type: "Pub" },
+            { id: 134, title: "Simulated Microgravity Enhances Oligodendrocyte Mitochondrial Function and Lipid Metabolism", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7324008/", topic: "data/methods", year: 2020, project: "Neuro", type: "Pub" },
+            { id: 135, title: "Human Neural Stem Cells Flown into Space Proliferate and Generate Young Neurons", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8412175/", topic: "data/methods", year: 2021, project: "ISS", type: "Pub" },
+            { id: 136, title: "Delayed Maturation of Oligodendrocyte Progenitors by Microgravity: Implications for Multiple Sclerosis and Space Flight", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10607959/", topic: "data/methods", year: 2023, project: "Neuro", type: "Pub" },
+            { id: 137, title: "Space Microgravity Alters Neural Stem Cell Division: Implications for Brain Cancer Research on Earth and in Space", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9699585/", topic: "data/methods", year: 2022, project: "Neuro", type: "Pub" },
+            { id: 138, title: "Oligodendrocyte Progenitors Display Enhanced Proliferation and Autophagy after Space Flight", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9953055/", topic: "data/methods", year: 2023, project: "ISS", type: "Pub" },
+            { id: 139, title: "Metabolomics profile of the secretome of space-flown oligodendrocytes.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10528075/", topic: "data/methods", year: 2023, project: "Metabolomics", type: "Pub" },
+            { id: 140, title: "Metabolomic profiling of the secretome from human neural stem cells flown into space.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10813126/", topic: "data/methods", year: 2024, project: "Metabolomics", type: "Pub" },
+            { id: 141, title: "Strategies, research priorities, and challenges for the exploration of space beyond low-Earth orbit", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10390562/", topic: "data/methods", year: 2023, project: "Policy", type: "Pub" },
+            { id: 142, title: "Spaceflight Induces Specific Alterations in the Proteomes of Arabidopsis", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4290804/", topic: "plant", year: 2015, project: "Proteomics", type: "Pub" },
+            { id: 143, title: "The effect of spaceflight on the gravity-sensing auxin gradient of roots: GFP reporter gene microscopy on orbit.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5515520/", topic: "plant", year: 2017, project: "ISS", type: "Pub" },
+            { id: 144, title: "Skewing in Arabidopsis roots involves disparate environmental signaling pathways.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5286820/", topic: "plant", year: 2017, project: "Arabidopsis", type: "Pub" },
+            { id: 145, title: "Data for characterization of SALK_084889, a T-DNA insertion line of Arabidopsis thaliana", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5470433/", topic: "plant", year: 2017, project: "Method", type: "Pub" },
+            { id: 146, title: "Genetic dissection of the Arabidopsis spaceflight transcriptome: Are some responses dispensable for the physiological adaptation of plants to spaceflight?", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5491145/", topic: "plant", year: 2017, project: "Omics", type: "Pub" },
+            { id: 147, title: "Phenotypic characterization of an Arabidopsis T- DNA insertion line SALK_063500", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5996828/", topic: "plant", year: 2018, project: "Method", type: "Pub" },
+            { id: 148, title: "Utilization of single-image normalized difference vegetation index (SI-NDVI) for early plant stress detection", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6201722/", topic: "plant", year: 2018, project: "Method", type: "Pub" },
+            { id: 149, title: "Comparing RNA-Seq and microarray gene expression data in two zones of the Arabidopsis root apex relevant to spaceflight.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6240453/", topic: "plant", year: 2018, project: "Omics", type: "Pub" },
+            { id: 150, title: "Spaceflight-induced alternative splicing during seedling development in Arabidopsis thaliana.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6447593/", topic: "plant", year: 2019, project: "Omics", type: "Pub" },
+            { id: 151, title: "The Plant Health Monitoring System of the EDEN ISS Space Greenhouse in Antarctica during the 2018 experiment phase", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7264257/", topic: "plant", year: 2020, project: "EDEN ISS", type: "Pub" },
+            { id: 152, title: "Root skewing-associated genes impact the spaceflight response of Arabidopsis thaliana.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7064724/", topic: "plant", year: 2020, project: "Arabidopsis", type: "Pub" },
+            { id: 153, title: "Articular cartilage and sternal fibrocartilage respond differently to extended microgravity.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6379395/", topic: "bone", year: 2019, project: "ISS", type: "Pub" },
+            { id: 154, title: "Host-microbe interactions in microgravity: assessment and implications.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4187166/", topic: "microbes", year: 2014, project: "Review", type: "Pub" },
+            { id: 155, title: "Environmental cues and symbiont microbe-associated molecular patterns function in concert to drive the daily remodelling of the crypt-cell brush border of the Euprymna scolopes light organ", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5219934/", topic: "microbes", year: 2017, project: "Symbiosis", type: "Pub" },
+            { id: 156, title: "Symbiotic organs shaped by distinct modes of genome evolution in cephalopods.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6386654/", topic: "microbes", year: 2019, project: "Symbiosis", type: "Pub" },
+            { id: 157, title: "Modeled microgravity alters lipopolysaccharide and outer membrane vesicle production of the beneficial symbiont Vibrio fischeri", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7940393/", topic: "microbes", year: 2020, project: "Vibrio", type: "Pub" },
+            { id: 158, title: "Emergence of novel cephalopod gene regulation and expression through large-scale genome reorganization", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9023564/", topic: "microbes", year: 2022, project: "Symbiosis", type: "Pub" },
+            { id: 159, title: "Modeled microgravity alters apoptotic gene expression and caspase activity in the squid-vibrio symbiosis", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9389742/", topic: "microbes", year: 2022, project: "Symbiosis", type: "Pub" },
+            { id: 160, title: "In vitro generation of mechanically functional cartilage grafts based on adult human stem cells and 3D-woven poly(epsilon-caprolactone) scaffolds", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2824534/", topic: "bone", year: 2009, project: "Tissue Eng", type: "Pub" },
+            { id: 161, title: "Chondrogenesis and mineralization during in vitro culture of human mesenchymal stem cells on three-dimensional woven scaffolds", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2991213/", topic: "bone", year: 2010, project: "Tissue Eng", type: "Pub" },
+            { id: 162, title: "Microbiome metadata standards: Report of the National Microbiome Data Collaborative's workshop and follow-on activities.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8269219/", topic: "microbes", year: 2021, project: "Standards", type: "Pub" },
+            { id: 163, title: "Spaceflight alters host-gut microbiota interactions", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11362537/", topic: "microbes", year: 2024, project: "ISS", type: "Pub" },
+            { id: 164, title: "Asparagine biosynthesis as a mechanism of increased host lethality induced by Serratia marcescens in simulated microgravity environments", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9111996/", topic: "microbes", year: 2022, project: "Serratia", type: "Pub" },
+            { id: 165, title: "Comparative genomic analysis of Cohnella hashimotonis sp. nov. isolated from the International Space Station.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10308117/", topic: "microbes", year: 2023, project: "ISS", type: "Pub" },
+            { id: 166, title: "Characterization of metagenome-assembled genomes from the International Space Station", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10233975/", topic: "microbes", year: 2023, project: "ISS", type: "Pub" },
+            { id: 167, title: "Biocontrol in built environments to reduce pathogen exposure and infection risk.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10848226/", topic: "microbes", year: 2024, project: "Biocontrol", type: "Pub" },
+            { id: 168, title: "Extracellular nucleotides elicit cytosolic free calcium oscillations in Arabidopsis.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3329368/", topic: "plant", year: 2013, project: "Arabidopsis", type: "Pub" },
+            { id: 169, title: "Calcium, mechanical signaling, and tip growth", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12008199/", topic: "plant", year: 2024, project: "Review", type: "Pub" },
+            { id: 170, title: "Gravitropism and mechanical signaling in plants.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12008199/", topic: "plant", year: 2024, project: "Review", type: "Pub" },
+            { id: 171, title: "Salt stress-induced Ca2+ waves are associated with rapid, long-distance root-to-shoot signaling in plants.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4035928/", topic: "plant", year: 2014, project: "Signaling", type: "Pub" },
+            { id: 172, title: "Gravitropic signaling in plants", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12008199/", topic: "plant", year: 2024, project: "Review", type: "Pub" },
+            { id: 173, title: "Wortmannin-induced vacuole fusion enhances amyloplast dynamics in Arabidopsis zigzag1 hypocotyls.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5181587/", topic: "plant", year: 2016, project: "Arabidopsis", type: "Pub" },
+            { id: 174, title: "A ROS-assisted calcium wave dependent on AtRBOHD and TPC1 propagates the systemic response to salt stress in Arabidopsis roots", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4936552/", topic: "plant", year: 2015, project: "Signaling", type: "Pub" },
+            { id: 175, title: "ROS, calcium and electric signals: Key mediators of rapid systemic signaling in plants", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7610290/", topic: "plant", year: 2016, project: "Review", type: "Pub" },
+            { id: 176, title: "Real-time In Vivo Recording of Arabidopsis Calcium Signals During Insect Feeding Using a Fluorescent Biosensor", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5614317/", topic: "plant", year: 2017, project: "Method", type: "Pub" },
+            { id: 177, title: "Orchestrating rapid long-distance signaling in plants with Ca2+ , ROS, and electrical signals", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5677518/", topic: "plant", year: 2017, project: "Review", type: "Pub" },
+            { id: 178, title: "Glutamate triggers long-distance, calcium-based plant defense signaling.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11850895/", topic: "plant", year: 2024, project: "Signaling", type: "Pub" },
+            { id: 179, title: "Test of Arabidopsis Space Transcriptome: A discovery environment to explore multiple plant biology spaceflight experiments.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7076552/", topic: "plant", year: 2020, project: "TASTE", type: "Pub" },
+            { id: 180, title: "Tonoplast-localized Ca2+ pumps regulate Ca2+ signals during pattern-triggered immunity in Arabidopsis thaliana.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7414185/", topic: "plant", year: 2020, project: "Arabidopsis", type: "Pub" },
+            { id: 181, title: "The fast and the furious: Rapid long-range signaling in plants.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8133610/", topic: "plant", year: 2021, project: "Review", type: "Pub" },
+            { id: 182, title: "Rad-Bio-App: A discovery environment for biologists to explore spaceflight-related radiation exposures", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8113475/", topic: "radiation", year: 2021, project: "Data Tool", type: "Pub" },
+            { id: 18, title: "The Drosophila SUN protein Spag4 cooperates with the coiled-coil protein Yuri Gagarin to maintain association of the basal body and spermatid nucleus.", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2915878/", topic: "data/methods", year: 2010, project: "Drosophila", type: "Pub" },
+            { id: 19, title: "Toll mediated infection response is altered by gravity and spaceflight in Drosophila", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3901686/", topic: "immune", year: 2014, project: "Drosophila", type: "Pub" },
+            // Main List
+            { id: 1, title: "Mice in Bion-M 1 space mission: training and selection", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4136787/", topic: "bone", year: 2014, project: "Bion-M 1", type: "Pub" },
+            { id: 2, title: "Microgravity induces pelvic bone loss through osteoclastic activity, osteocytic osteolysis, and osteoblastic cell cycle inhibition by CDKN1a/p21", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3630201/", topic: "bone", year: 2013, project: "ISS", type: "Pub" },
+            { id: 3, title: "Stem Cell Health and Tissue Regeneration in Microgravity", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11988870/", topic: "data/methods", year: 2024, project: "Review", type: "Pub" },
+            { id: 4, title: "Microgravity Reduces the Differentiation and Regenerative Potential of Embryonic Stem Cells", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7998608/", topic: "data/methods", year: 2020, project: "Cell Bio", type: "Pub" },
+            { id: 5, title: "Microgravity validation of a novel system for RNA isolation and multiplex quantitative real time PCR analysis of gene expression on the International Space Station", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5587110/", topic: "data/methods", year: 2017, project: "ISS", type: "Pub" },
+            { id: 6, title: "Spaceflight Modulates the Expression of Key Oxidative Stress and Cell Cycle Related Genes in Heart", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8396460/", topic: "cardio", year: 2021, project: "ISS", type: "Pub" },
+            { id: 7, title: "Dose- and Ion-Dependent Effects in the Oxidative Stress Response to Space-Like Radiation Exposure in the Skeletal System", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5666799/", topic: "radiation", year: 2016, project: "Simulated", type: "Pub" },
+            
+            { id: 20, title: "Multi-omics analysis of multiple missions to space reveal a theme of lipid dysregulation in mouse liver", link: "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6985101/", topic: "data/methods", year: 2020, project: "Omics", type: "Pub" }, 
+            // AI Insight Entry
+            { id: 21, title: "AI-Generated Insight: Bone density correlation with circadian rhythm disruption in long duration flights.", link: "#", topic: "bone", year: 2024, project: "AI-Sim", type: "AI" }, 
+        ],
+        
+        // DETAILED CONTENT FOR MODAL (only for ID 23)
+        detailedContent: {
+            // Content for ID 23: Microgravity induces pelvic bone loss...
+            23: {
+                // Title
+                title: "Microgravity induces pelvic bone loss through osteoclastic activity, osteocytic osteolysis, and osteoblastic cell cycle inhibition by CDKN1a/p21",
+                summary: "The aim of this work was to determine which specific cellular and molecular mechanisms, beyond standard osteoclast-mediated bone resorption (destruction), contribute to rapid bone mass loss in microgravity conditions.",
+                // Your findings, as provided in the request
+                conclusions: [
+                    "Multifactorial Bone Loss: Bone loss in microgravity is not only a result of increased osteoclast activity but also a complex process involving suppressed new bone formation and active destruction of existing structure from within.",
+                    "Novel Mechanism (Osteocytic Osteolysis): The study presented compelling evidence for the first time that osteocytes (regulatory cells within the bone) begin to dissolve the bone matrix themselves (osteolysis), which was not previously considered a key factor in spaceflight conditions.",
+                    "Regeneration Suppression: The enhanced expression of the CDKN1a/p21 protein in osteoblasts leads to cell cycle arrest and prevents the normal proliferation and differentiation of these cells. This means that even as bone is destroyed, its restoration is also impaired.",
+                    "Practical Significance for NASA: The findings are critically important for developing effective countermeasures (exercise or pharmacological agents) for astronauts during long-duration missions. Treatment must target not only reducing osteoclast activity but also supporting osteocyte function and stimulating osteoblasts."
+                ],
+                // Data for Chart.js, provided by you
+                bone_chart_data: {
+                    labels: [
+                        'Bone Volume (BV/TV) [%]', 
+                        'Bone Thickness [%]', 
+                        'Osteoclast Surface [%]', 
+                        'Osteocyte Lacuna Area [%]', 
+                        'CDKN1a/p21 Expression [Fold Change]', 
+                        'MMP10 Expression [Fold Change]'
+                    ],
+                    // As percentage of control (100%) or fold change (1x)
+                    controlValues: [100, 100, 100, 100, 1, 1], 
+                    flightValues: [93.71, 88.09, 270, 117, 3.31, 16.85] // Strong indicators of damage
+                }
+            }
+        }
+    };
+    MOCK_DATA.totalPubs = MOCK_DATA.publications.length;
+
+    // DOM Elements
+    const roleChangeBtn = document.getElementById('role-change-btn');
+    const filterTopicSelect = document.getElementById('filter-topic');
+    const totalPubsEl = document.getElementById('total-pubs');
+    const focusPubsEl = document.getElementById('focus-pubs');
+    const aiInsightsEl = document.getElementById('ai-insights');
+    const roleFocusTitleEl = document.getElementById('role-focus-title');
+    const currentRoleDisplayEl = document.getElementById('current-role-display');
+    const currentRoleInfoEl = document.getElementById('current-role-info');
+    const filterStatusEl = document.getElementById('filter-status');
+    const publicationsListEl = document.getElementById('publications-list');
+    const recentHighlightsListEl = document.getElementById('recent-highlights-list');
+    const uiConsoleEl = document.getElementById('ui-console');
+    const modal = document.getElementById('article-modal');
+    const closeModalBtn = document.getElementById('close-modal-btn');
+    const drawGraphBtn = document.getElementById('drawGraphBtn');
+    
+    // ДОБАВЛЕННЫЕ ЭЛЕМЕНТЫ ДЛЯ ПОИСКА СТАТЬИ
+    const articleSearchInput = document.getElementById('article-search-input'); 
+    const searchArticleBtn = document.getElementById('search-article-btn'); 
+    
+    // New elements for skeleton modal
+    const openSkeletonBtn = document.getElementById('open-skeleton-btn');
+    const skeletonModal = document.getElementById('skeleton-modal');
+    const closeSkeletonModalBtn = document.getElementById('close-skeleton-modal-btn');
+    
+    // NEW MINI MODEL ELEMENTS
+    const miniSkeletonModel = document.getElementById('mini-skeleton-model');
+    const toggleMiniModelBtn = document.getElementById('toggle-mini-model-btn');
+    const closeMiniModelBtn = document.getElementById('close-mini-model-btn');
+    const ageSliderMini = document.getElementById('ageSliderMini');
+    const currentAgeMini = document.getElementById('currentAgeMini');
+
+
+    let myChart = null; // To store the Chart.js instance
+
+    /**
+     * Simulates writing to the UI console
+     */
+    function logToConsole(message, type = 'info') {
+        const p = document.createElement('p');
+        p.className = 'log-message';
+        if (type === 'error') {
+            p.classList.add('log-error');
+        } else if (type === 'info') {
+            p.classList.add('log-info');
+        }
+        // Add timestamp
+        p.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+        
+        // Insert at the beginning so new logs are on top
+        if (uiConsoleEl.firstChild) {
+            uiConsoleEl.insertBefore(p, uiConsoleEl.firstChild);
+        } else {
+            uiConsoleEl.appendChild(p);
+        }
+        // Limit the number of entries
+        while (uiConsoleEl.children.length > 50) {
+            uiConsoleEl.removeChild(uiConsoleEl.lastChild);
+        }
+    }
+
+    /**
+     * Updates the dashboard statistical metrics
+     */
+    function updateMetrics() {
+        const roleData = MOCK_DATA.roles[MOCK_DATA.currentRole];
+        totalPubsEl.textContent = MOCK_DATA.totalPubs;
+        focusPubsEl.textContent = roleData.focusPubs;
+        aiInsightsEl.textContent = roleData.aiInsights;
+        roleFocusTitleEl.textContent = `(Focus: ${roleData.focusTitle})`;
+        currentRoleDisplayEl.textContent = roleData.name;
+        currentRoleInfoEl.textContent = roleData.name;
+        logToConsole(`Metrics updated. Current Role: ${roleData.name}.`);
+    }
+
+    /**
+     * Toggles the current role
+     */
+    function toggleRole() {
+        const roles = Object.keys(MOCK_DATA.roles);
+        const currentIndex = roles.indexOf(MOCK_DATA.currentRole);
+        const nextIndex = (currentIndex + 1) % roles.length;
+        MOCK_DATA.currentRole = roles[nextIndex];
+        updateMetrics();
+        filterPublications(); // Update publications list and focus
+    }
+
+    /**
+     * Creates an HTML element for a publication
+     */
+    function createPublicationElement(pub) {
+        const div = document.createElement('div');
+        div.className = 'card p-4 flex justify-between items-center transition duration-300 hover:bg-section-dark cursor-pointer';
+        div.setAttribute('data-id', pub.id);
+        
+        // Determine icon and text color based on type/relevance
+        let titleClass = 'text-white font-medium';
+        let iconClass = 'fas fa-book-open';
+        let projectClass = 'text-gray-400';
+        let badgeContent = pub.project;
+        
+        if (pub.id >= 22 && pub.id <= 24) {
+             div.classList.add('highlight-card', 'border-accent-purple', 'border-2');
+             titleClass = 'text-white font-bold';
+             iconClass = 'fas fa-radiation text-red-500';
+             projectClass = 'text-yellow-400';
+             badgeContent = `🔥 ${pub.type} - ${pub.project}`;
+        }
+        
+        const contentHTML = `
+            <div class="flex items-start flex-grow pr-4">
+                <i class="${iconClass} text-xl mr-4 mt-1 text-accent-blue/80"></i>
+                <div>
+                    <a href="${pub.link}" target="_blank" class="${titleClass} hover:text-accent-blue transition duration-200">
+                        ${pub.title}
+                        ${pub.downloadLink ? `<a href="${pub.downloadLink}" download="${pub.title.replace(/[^a-z0-9]/gi, '_')}.pdf" class="download-icon" title="Download Article"><i class="fas fa-download"></i></a>` : ''}
+                    </a>
+                    <div class="text-xs text-gray-500 mt-1 flex flex-wrap items-center">
+                        <span class="mr-3"><i class="fas fa-flask text-gray-600 mr-1"></i> ${pub.topic.toUpperCase()}</span>
+                        <span class="${projectClass} mr-3"><i class="fas fa-tag mr-1"></i> ${badgeContent}</span>
+                        <span><i class="fas fa-calendar-alt text-gray-600 mr-1"></i> ${pub.year}</span>
+                    </div>
+                </div>
+            </div>
+            <button class="cta-button px-3 py-1 text-xs whitespace-nowrap" data-id="${pub.id}">
+                Details <i class="fas fa-chevron-right ml-1"></i>
+            </button>
+        `;
+        
+        div.innerHTML = contentHTML;
+        
+        // Handler for the "Details" button
+        div.querySelector('button[data-id]').addEventListener('click', (e) => {
+            e.preventDefault();
+            const pubId = e.currentTarget.getAttribute('data-id');
+            openModal(parseInt(pubId));
+        });
+        
+        return div;
+    }
+
+    /**
+     * Filters and displays the list of publications
+     */
+    function filterPublications() {
+        const selectedTopic = filterTopicSelect.value;
+        
+        // Clear lists
+        publicationsListEl.innerHTML = '';
+        recentHighlightsListEl.innerHTML = '';
+        
+        let focusPubsCount = 0;
+
+        // Filtering and display
+        MOCK_DATA.publications.forEach(pub => {
+            const isHighlight = (pub.id >= 22 && pub.id <= 24); // Define "recent" article
+
+            if (selectedTopic === 'all' || pub.topic === selectedTopic) {
+                // If the publication matches the filter, increment the focus publications counter
+                focusPubsCount++;
+                
+                const element = createPublicationElement(pub);
+                
+                if (isHighlight) {
+                    // Highlights go into a separate block if they match the filter
+                    recentHighlightsListEl.appendChild(element);
+                } else {
+                    // Others go into the main list
+                    publicationsListEl.appendChild(element);
+                }
+            }
+        });
+
+        // Update filter indicator
+        const topicName = filterTopicSelect.options[filterTopicSelect.selectedIndex].text;
+        filterStatusEl.textContent = `(Current Filter: ${topicName})`;
+        
+        // Update the "Publications on Your Topic" metric for the role
+        // This is a simulation, so we just use the filtered article count
+        document.getElementById('focus-pubs').textContent = focusPubsCount;
+
+        logToConsole(`Filtered ${focusPubsCount} publications for topic "${topicName}".`);
+    }
+
+    /**
+     * Initializes or updates the Chart.js graph based on the selected article's data.
+     */
+    function drawGraph(pubId) {
+        const content = MOCK_DATA.detailedContent[pubId];
+        const canvas = document.getElementById('myChart');
+        
+        if (!content || !content.bone_chart_data) {
+            logToConsole("No chart data available for this article.", 'error');
+            if (myChart) {
+                 myChart.destroy();
+                 myChart = null;
+            }
+            canvas.parentElement.innerHTML = '<p class="text-center text-gray-500 py-10">Chart data unavailable for this entry.</p>';
+            return;
+        }
+        
+        canvas.parentElement.innerHTML = '<canvas id="myChart"></canvas>'; // Re-create canvas
+        const newCanvas = document.getElementById('myChart');
+
+        const { labels, controlValues, flightValues } = content.bone_chart_data;
+
+        const data = {
+            labels: labels,
+            datasets: [
+                {
+                    label: 'Ground Control (1G)',
+                    data: controlValues,
+                    backgroundColor: 'rgba(59, 130, 246, 0.7)', // accent-blue
+                    borderColor: 'rgba(59, 130, 246, 1)',
+                    borderWidth: 1,
+                    type: 'bar',
+                    datalabels: {
+                        color: 'white',
+                        align: 'end',
+                        anchor: 'end'
+                    }
+                },
+                {
+                    label: 'Space Flight (0G)',
+                    data: flightValues,
+                    backgroundColor: 'rgba(139, 92, 246, 0.7)', // accent-purple
+                    borderColor: 'rgba(139, 92, 246, 1)',
+                    borderWidth: 1,
+                    type: 'bar',
+                    datalabels: {
+                        color: 'white',
+                        align: 'end',
+                        anchor: 'end'
+                    }
+                }
+            ]
+        };
+
+        const config = {
+            type: 'bar', // Default type, overridden by dataset types
+            data: data,
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        labels: {
+                            color: '#ccc', // Text color for legend
+                            font: {
+                                size: 12
+                            }
+                        }
+                    },
+                    title: {
+                        display: true,
+                        text: 'Comparative Biological Data (Flight vs. Ground)',
+                        color: '#eee',
+                        font: {
+                            size: 16
+                        }
+                    },
+                    datalabels: {
+                        formatter: (value, context) => {
+                            if (context.datasetIndex === 0) return `${value}%`;
+                            return `${value}x`;
+                        },
+                        font: {
+                            weight: 'bold'
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { color: '#333' },
+                        ticks: { color: '#ccc' }
+                    },
+                    y: {
+                        grid: { color: '#333' },
+                        ticks: { color: '#ccc' },
+                        title: {
+                             display: true,
+                             text: 'Value (% of Control or Fold Change)',
+                             color: '#ccc'
+                        }
+                    }
+                }
+            }
+        };
+
+        if (myChart) {
+            myChart.destroy();
+        }
+        myChart = new Chart(newCanvas, config);
+        logToConsole(`Chart drawn for article ID ${pubId}.`);
+    }
+
+    /**
+     * Generates the heatmap.
+     */
+    function renderHeatmap() {
+        const { systems, conditions, data } = MOCK_DATA.heatmapData;
+        const container = document.getElementById('heatmap-container');
+        
+        container.innerHTML = ''; // Clear
+        
+        const grid = document.createElement('div');
+        grid.className = 'grid gap-0.5';
+        grid.style.gridTemplateColumns = `40px repeat(${conditions.length}, 1fr)`; // Label column + data columns
+
+        // --- Header Row (Conditions) ---
+        const headerRow = document.createElement('div');
+        headerRow.className = 'contents';
+        headerRow.innerHTML += '<div class="text-xxs text-gray-500 p-1 text-right">System / Condition</div>';
+        conditions.forEach(cond => {
+            headerRow.innerHTML += `<div class="text-xxs text-center font-bold text-accent-blue/80 p-1 bg-section-dark border border-gray-700">${cond}</div>`;
+        });
+        grid.appendChild(headerRow);
+
+        // --- Data Rows (Systems) ---
+        systems.forEach((system, i) => {
+            const dataRow = document.createElement('div');
+            dataRow.className = 'contents';
+            // System Label
+            dataRow.innerHTML += `<div class="text-xxs font-bold text-gray-300 p-1 border-r border-gray-700">${system}</div>`;
+
+            // Data Cells
+            conditions.forEach((cond, j) => {
+                const value = data[i][j];
+                let color;
+                let textColor = 'text-white';
+                let borderColor = '#8b5cf6'; // accent-purple
+
+                if (value > 80) {
+                    color = 'bg-green-700';
+                    borderColor = '#10b981';
+                } else if (value > 60) {
+                    color = 'bg-yellow-600';
+                    borderColor = '#f59e0b';
+                } else if (value > 40) {
+                    color = 'bg-orange-600';
+                    borderColor = '#f97316';
+                } else {
+                    color = 'bg-red-700';
+                    borderColor = '#ef4444';
+                }
+                
+                if (value > 90) textColor = 'text-black';
+
+                dataRow.innerHTML += `
+                    <div class="text-xxs text-center p-1 ${color} border-2 border-[${borderColor}] ${textColor}" title="Research Volume: ${value}">
+                        ${value}%
+                    </div>`;
+            });
+            grid.appendChild(dataRow);
+        });
+        
+        container.appendChild(grid);
+    }
+    
+    /**
+     * Fills the modal with content for the given publication ID.
+     */
+    function populateModal(pubId) {
+        const pub = MOCK_DATA.publications.find(p => p.id === pubId);
+        const details = MOCK_DATA.detailedContent[pubId] || {};
+        
+        document.getElementById('article-title').textContent = pub.title;
+        document.getElementById('article-meta').textContent = `${pub.topic.toUpperCase()} | ${pub.project} | Published: ${pub.year}`;
+        
+        // Update summary section
+        const summaryEl = document.getElementById('article-summary');
+        const conclusionsListEl = document.getElementById('article-conclusions-list');
+        
+        if (details.summary) {
+            summaryEl.textContent = details.summary;
+            summaryEl.parentElement.style.display = 'block';
+        } else {
+            summaryEl.textContent = "Summary unavailable for this entry. Click on the title to view the external link.";
+            // Hide the conclusions section if no details are present
+            conclusionsListEl.parentElement.style.display = 'none';
+        }
+
+        // Update conclusions section
+        conclusionsListEl.innerHTML = '';
+        if (details.conclusions && details.conclusions.length > 0) {
+            conclusionsListEl.parentElement.style.display = 'block';
+            details.conclusions.forEach(conclusion => {
+                const li = document.createElement('li');
+                li.className = 'text-sm text-gray-300 mb-2 list-disc ml-5';
+                li.textContent = conclusion;
+                conclusionsListEl.appendChild(li);
+            });
+        }
+        
+        // Link Draw Graph button to the current article
+        drawGraphBtn.setAttribute('data-id', pubId);
+        
+        // Update AI Summary (only if topic is 'bone' for now)
+        const aiSummaryContent = document.getElementById('ai-summary-content');
+        if (pub.topic === 'bone' && MOCK_DATA.aiSummaryData.bone) {
+            aiSummaryContent.textContent = MOCK_DATA.aiSummaryData.bone;
+        } else {
+            aiSummaryContent.textContent = "AI insight summary is only available for 'Bone System' articles at this time.";
+        }
+        
+        // Show the chart section only if data exists
+        if (details.bone_chart_data) {
+             document.querySelector('.visualization-block:first-child').style.display = 'block';
+             drawGraph(pubId); // Draw the graph immediately if data is available
+        } else {
+             document.querySelector('.visualization-block:first-child').style.display = 'none';
+        }
+        
+        // Show the 3D model toggle only for relevant topics (Bone)
+        if (pub.topic === 'bone') {
+            document.querySelector('.floating-tracker').style.display = 'flex';
+        } else {
+            document.querySelector('.floating-tracker').style.display = 'none';
+        }
+    }
+    
+    /**
+     * Opens the modal window with article details.
+     */
+    function openModal(pubId) {
+        populateModal(pubId);
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        logToConsole(`Opened modal for article ID: ${pubId}`);
+    }
+
+    /**
+     * Closes the modal window.
+     */
+    function closeModal() {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        logToConsole("Closed article modal.");
+    }
+    
+    /**
+     * Handles opening and closing the mini skeleton model
+     */
+    function toggleMiniModel() {
+        if (miniSkeletonModel.classList.contains('active')) {
+            miniSkeletonModel.classList.remove('active');
+            logToConsole("Mini model closed.");
+        } else {
+            miniSkeletonModel.classList.add('active');
+            logToConsole("Mini model opened (Bone Risk Tracker simulation).");
+        }
+    }
+    
+    /**
+     * Updates the age display for the mini model
+     */
+    function updateAgeDisplay() {
+         currentAgeMini.textContent = ageSliderMini.value;
+    }
+
+
+    // --- Event Listeners Initialization ---
+    
+    // Role Change
+    roleChangeBtn.addEventListener('click', toggleRole);
+    
+    // Topic Filter
+    filterTopicSelect.addEventListener('change', filterPublications);
+    
+    // Modal Close
+    closeModalBtn.addEventListener('click', closeModal);
+    
+    // Draw Graph Button (inside modal)
+    drawGraphBtn.addEventListener('click', (e) => {
+        const pubId = parseInt(e.currentTarget.getAttribute('data-id'));
+        if (pubId) drawGraph(pubId);
+    });
+
+    // Mini Model Toggle
+    toggleMiniModelBtn.addEventListener('click', toggleMiniModel);
+    closeMiniModelBtn.addEventListener('click', toggleMiniModel);
+    ageSliderMini.addEventListener('input', updateAgeDisplay);
+
+    // Skeleton Modal (Full screen) - No specific button to open is present in the main dashboard structure, 
+    // but the functionality is kept for future expansion.
+    // closeSkeletonModalBtn.addEventListener('click', () => {
+    //     skeletonModal.classList.add('hidden');
+    //     skeletonModal.classList.remove('flex');
+    // });
+    
+    // --- Event Listeners for NEW Search Feature ---
+    searchArticleBtn.addEventListener('click', handleArticleSearch);
+    
+    // Allow pressing Enter key in the input field
+    articleSearchInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault(); 
+            handleArticleSearch();
+        }
+    });
+
+    /**
+     * Finds and opens the article details based on the input ID.
+     */
+    function handleArticleSearch() {
+        const query = articleSearchInput.value.trim();
+        if (!query) {
+            logToConsole("Search query is empty. Please enter an Article ID (e.g., 23).", 'error');
+            return;
+        }
+
+        // Try to parse the input as an integer ID
+        const searchId = parseInt(query);
+
+        let foundPub = null;
+        if (!isNaN(searchId)) {
+            // Search by ID
+            foundPub = MOCK_DATA.publications.find(p => p.id === searchId);
+            if (foundPub && MOCK_DATA.detailedContent[searchId]) {
+                logToConsole(`Query executed: Found article ID ${searchId} with details. Opening modal.`, 'info');
+                openModal(searchId); // Open the modal with the found article
+            } else if (foundPub) {
+                logToConsole(`Query executed: Found article ID ${searchId}. Details not available in MOCK_DATA.`, 'info');
+                // We can still open the modal with the available info, even if it's partial
+                openModal(searchId);
+            } else {
+                logToConsole(`No article found with ID: ${searchId}`, 'error');
+            }
+        } else {
+            // If it's not a number, perform a simple text search simulation
+            foundPub = MOCK_DATA.publications.find(p => p.title.toLowerCase().includes(query.toLowerCase()));
+            if (foundPub && MOCK_DATA.detailedContent[foundPub.id]) {
+                logToConsole(`Query executed: Found article by title match (ID ${foundPub.id}). Opening modal.`, 'info');
+                openModal(foundPub.id);
+            } else if (foundPub) {
+                 logToConsole(`Query executed: Found article by title match (ID ${foundPub.id}). Details not available in MOCK_DATA.`, 'info');
+                 openModal(foundPub.id);
+            } else {
+                logToConsole(`No article found matching query: "${query}"`, 'error');
+            }
+        }
+    }
+
+
+    // --- Initialization ---
+    document.addEventListener('DOMContentLoaded', () => {
+        updateMetrics();
+        filterPublications();
+        renderHeatmap();
+    });
+
+</script>
+</body>
+</html>
